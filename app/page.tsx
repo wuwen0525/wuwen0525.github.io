@@ -26,7 +26,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 
 const navigation = [
   "首页",
@@ -177,9 +177,29 @@ function Header() {
 function Hero() {
   const [query, setQuery] = useState("");
   const [message, setMessage] = useState("");
+  const [recentSearches, setRecentSearches] = useState<string[]>([]);
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("avian-recent-searches") ?? "[]");
+      if (Array.isArray(saved)) setRecentSearches(saved.slice(0, 5));
+    } catch {
+      localStorage.removeItem("avian-recent-searches");
+    }
+  }, []);
+
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    setMessage(query.trim() ? `正在为您检索“${query.trim()}”的相关内容` : "请输入搜索内容");
+    const keyword = query.trim();
+    if (!keyword) {
+      setMessage("请输入搜索内容");
+      return;
+    }
+    const next = [keyword, ...recentSearches.filter((item) => item !== keyword)].slice(0, 5);
+    setRecentSearches(next);
+    localStorage.setItem("avian-recent-searches", JSON.stringify(next));
+    localStorage.setItem("avian-last-visit", new Date().toISOString());
+    setMessage(`已记录搜索“${keyword}”，模拟结果将在功能完善后接入`);
   };
 
   return (
@@ -206,6 +226,23 @@ function Hero() {
             <button key={item} onClick={() => setQuery(item)}>{item}</button>
           ))}
         </div>
+        {recentSearches.length > 0 && (
+          <div className="recent-searches">
+            <strong>最近搜索：</strong>
+            {recentSearches.map((item) => (
+              <button key={item} onClick={() => setQuery(item)}>{item}</button>
+            ))}
+            <button
+              className="clear-searches"
+              onClick={() => {
+                localStorage.removeItem("avian-recent-searches");
+                setRecentSearches([]);
+              }}
+            >
+              清除
+            </button>
+          </div>
+        )}
         {message && <div className="search-message">{message}</div>}
       </div>
       <div className="hero-stat">
