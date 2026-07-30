@@ -22,11 +22,13 @@ import {
   Phone,
   Radar,
   Search,
+  Send,
   ShieldCheck,
   Sparkles,
   X,
 } from "lucide-react";
 import { FormEvent, useEffect, useState } from "react";
+import { getPublishedContent, isBackendConfigured, submitConsultation } from "../lib/supabase";
 
 const navigation = [
   "首页",
@@ -159,8 +161,8 @@ function Header() {
             <Search size={18} />
             <span>全站搜索</span>
           </button>
-          <button className="primary small">专业数据入口</button>
-          <button className="ghost small">登录 / 注册</button>
+          <a className="primary small header-button-link" href="admin/">专业数据入口</a>
+          <a className="ghost small header-button-link" href="admin/">管理员登录</a>
           <button
             className="menu-toggle"
             onClick={() => setOpen((value) => !value)}
@@ -313,12 +315,12 @@ function QuickPanel() {
   );
 }
 
-function NewsPanel() {
+function NewsPanel({ data = news }: { data?: string[][] }) {
   return (
     <section className="side-card news-panel">
       <div className="side-heading"><span className="side-title">最新动态</span><a href="#">更多 <ChevronRight size={13} /></a></div>
       <div className="news-list">
-        {news.map(([tag, title, date], index) => (
+        {data.map(([tag, title, date], index) => (
           <a href="#" key={title}>
             <span className={`news-tag tag-${index}`}>{tag}</span>
             <strong>{title}</strong>
@@ -330,12 +332,12 @@ function NewsPanel() {
   );
 }
 
-function Regulations() {
+function Regulations({ data = regulations }: { data?: string[][] }) {
   return (
     <section className="content-card regulations">
       <SectionHeading title="最新法规" />
       <div className="regulation-list">
-        {regulations.map(([title, status, date], index) => (
+        {data.map(([title, status, date], index) => (
           <a href="#" key={title}>
             <span className="number">{index + 1}</span>
             <strong>{title}</strong>
@@ -357,12 +359,12 @@ function SectionHeading({ title }: { title: string }) {
   );
 }
 
-function Reports() {
+function Reports({ data = reports }: { data?: string[][] }) {
   return (
     <section className="content-card reports">
       <SectionHeading title="热门研究报告" />
       <div className="report-grid">
-        {reports.map(([title, category, price], index) => (
+        {data.map(([title, category, price], index) => (
           <a className="report" href="#" key={title}>
             <div className={`report-cover cover-${index}`}>
               <small>AVIATION RISK</small>
@@ -396,7 +398,7 @@ function Services() {
   );
 }
 
-function Contact() {
+function Contact({ onConsult }: { onConsult: () => void }) {
   return (
     <section className="side-card contact">
       <div className="side-title">联系我们</div>
@@ -405,7 +407,7 @@ function Contact() {
           <p><Phone size={17} /><strong>400-123-4567</strong></p>
           <p><Mail size={17} />service@avianrisk.com</p>
           <p><Clock3 size={17} />工作日 9:00–18:00</p>
-          <button className="primary">在线咨询</button>
+          <button className="primary" onClick={onConsult}>在线咨询</button>
         </div>
         <div className="qr">
           <span className="qr-pattern" />
@@ -416,7 +418,7 @@ function Contact() {
   );
 }
 
-function ConsultationBanner() {
+function ConsultationBanner({ onConsult }: { onConsult: () => void }) {
   const benefits = [
     ["专业团队", "资深专家", CircleUserRound],
     ["定制方案", "量身定制", FileSearch],
@@ -434,7 +436,7 @@ function ConsultationBanner() {
           <div key={title}><Icon /><span><strong>{title}</strong><small>{desc}</small></span></div>
         ))}
       </div>
-      <button className="primary">预约专业咨询 <ArrowRight size={16} /></button>
+      <button className="primary" onClick={onConsult}>预约专业咨询 <ArrowRight size={16} /></button>
     </section>
   );
 }
@@ -463,7 +465,121 @@ function Footer() {
   );
 }
 
+function ConsultationDialog({ onClose }: { onClose: () => void }) {
+  const [form, setForm] = useState({
+    name: "",
+    phone: "",
+    email: "",
+    organization: "",
+    subject: "",
+    message: "",
+  });
+  const [state, setState] = useState<"idle" | "sending" | "success" | "error">("idle");
+  const [notice, setNotice] = useState("");
+
+  const update = (key: keyof typeof form, value: string) =>
+    setForm((current) => ({ ...current, [key]: value }));
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setState("sending");
+    setNotice("");
+    try {
+      await submitConsultation({
+        name: form.name.trim(),
+        phone: form.phone.trim(),
+        email: form.email.trim() || null,
+        organization: form.organization.trim() || null,
+        subject: form.subject.trim(),
+        message: form.message.trim(),
+      });
+      setState("success");
+      setNotice("咨询已提交，我们会尽快与您联系。");
+    } catch (error) {
+      setState("error");
+      setNotice(
+        isBackendConfigured
+          ? error instanceof Error ? error.message : "提交失败，请稍后重试。"
+          : "后台数据库正在配置中，请稍后再试。",
+      );
+    }
+  };
+
+  return (
+    <div className="public-modal" role="dialog" aria-modal="true" aria-label="在线咨询">
+      <form className="consult-form" onSubmit={submit}>
+        <header>
+          <div><small>PROFESSIONAL CONSULTATION</small><h2>预约专业咨询</h2></div>
+          <button type="button" aria-label="关闭" onClick={onClose}><X /></button>
+        </header>
+        {state === "success" ? (
+          <div className="consult-success">
+            <span><Send /></span>
+            <h3>提交成功</h3>
+            <p>{notice}</p>
+            <button type="button" className="primary" onClick={onClose}>完成</button>
+          </div>
+        ) : (
+          <>
+            <div className="consult-fields">
+              <label>姓名<input required maxLength={80} value={form.name} onChange={(e) => update("name", e.target.value)} /></label>
+              <label>联系电话<input required maxLength={30} value={form.phone} onChange={(e) => update("phone", e.target.value)} /></label>
+              <label>邮箱<input type="email" maxLength={120} value={form.email} onChange={(e) => update("email", e.target.value)} /></label>
+              <label>单位名称<input maxLength={120} value={form.organization} onChange={(e) => update("organization", e.target.value)} /></label>
+              <label className="wide">咨询主题<input required maxLength={120} value={form.subject} onChange={(e) => update("subject", e.target.value)} /></label>
+              <label className="wide">需求说明<textarea required maxLength={3000} rows={5} value={form.message} onChange={(e) => update("message", e.target.value)} placeholder="请简单描述您的机场、项目或服务需求…" /></label>
+            </div>
+            {notice && <div className="consult-notice">{notice}</div>}
+            <footer>
+              <button type="button" className="outline" onClick={onClose}>取消</button>
+              <button className="primary" disabled={state === "sending"}>{state === "sending" ? "正在提交…" : "提交咨询"}</button>
+            </footer>
+          </>
+        )}
+      </form>
+    </div>
+  );
+}
+
 export default function Home() {
+  const [newsData, setNewsData] = useState(news);
+  const [regulationData, setRegulationData] = useState(regulations);
+  const [reportData, setReportData] = useState(reports);
+  const [consultOpen, setConsultOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isBackendConfigured) return;
+    void Promise.all([
+      getPublishedContent("news", 6),
+      getPublishedContent("regulation", 6),
+      getPublishedContent("report", 4),
+    ]).then(([newsItems, regulationItems, reportItems]) => {
+      if (newsItems.length) {
+        setNewsData(newsItems.map((item) => [
+          item.category || "平台动态",
+          item.title,
+          item.published_at,
+        ]));
+      }
+      if (regulationItems.length) {
+        setRegulationData(regulationItems.map((item) => [
+          item.title,
+          item.status || "现行有效",
+          item.published_at,
+        ]));
+      }
+      if (reportItems.length) {
+        setReportData(reportItems.map((item) => [
+          item.title,
+          item.category || "研究报告",
+          item.price || "查看详情",
+        ]));
+      }
+    }).catch(() => {
+      // 数据库暂时不可用时继续显示内置初始数据，避免首页空白。
+    });
+  }, []);
+
   return (
     <>
       <Header />
@@ -473,21 +589,22 @@ export default function Home() {
             <Hero />
             <BusinessGrid />
             <div className="content-grid">
-              <Regulations />
-              <Reports />
+              <Regulations data={regulationData} />
+              <Reports data={reportData} />
               <Services />
             </div>
           </div>
           <aside>
             <UserPanel />
             <QuickPanel />
-            <NewsPanel />
-            <Contact />
+            <NewsPanel data={newsData} />
+            <Contact onConsult={() => setConsultOpen(true)} />
           </aside>
         </div>
-        <ConsultationBanner />
+        <ConsultationBanner onConsult={() => setConsultOpen(true)} />
       </main>
       <Footer />
+      {consultOpen && <ConsultationDialog onClose={() => setConsultOpen(false)} />}
     </>
   );
 }

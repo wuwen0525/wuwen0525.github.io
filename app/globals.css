@@ -336,6 +336,135 @@ footer { max-width: 1880px; margin: 14px auto 0; padding: 0 18px 20px; }
 .footer-bottom p { flex: 1; color: #718096; text-align: center; font-size: 10px; }
 .footer-bottom > div { display: flex; gap: 18px; color: #55708d; font-size: 10px; }
 
+.header-button-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.public-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(3, 25, 47, .66);
+  backdrop-filter: blur(5px);
+}
+
+.consult-form {
+  width: min(660px, 100%);
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  border-radius: 17px;
+  background: #fff;
+  box-shadow: 0 30px 90px rgba(0, 25, 53, .35);
+}
+
+.consult-form > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 22px 24px;
+  border-bottom: 1px solid #e4ebf2;
+}
+
+.consult-form > header small {
+  color: #2a72b9;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .14em;
+}
+
+.consult-form > header h2 {
+  margin: 4px 0 0;
+  color: #153553;
+  font-size: 23px;
+}
+
+.consult-form > header button {
+  border: 0;
+  color: #6b8094;
+  background: transparent;
+  cursor: pointer;
+}
+
+.consult-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 15px;
+  padding: 22px 24px;
+}
+
+.consult-fields label {
+  display: grid;
+  gap: 7px;
+  color: #405970;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.consult-fields label.wide { grid-column: 1 / -1; }
+
+.consult-fields input,
+.consult-fields textarea {
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid #cfdae5;
+  border-radius: 8px;
+  outline: none;
+  resize: vertical;
+}
+
+.consult-fields input:focus,
+.consult-fields textarea:focus {
+  border-color: #2478c7;
+  box-shadow: 0 0 0 3px rgba(36, 120, 199, .1);
+}
+
+.consult-form > footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+  padding: 16px 24px 20px;
+  border-top: 1px solid #e4ebf2;
+}
+
+.consult-form > footer button { min-width: 100px; }
+.consult-form > footer button:disabled { cursor: wait; opacity: .65; }
+
+.consult-notice {
+  margin: 0 24px 16px;
+  padding: 10px 12px;
+  border: 1px solid #efc3c3;
+  border-radius: 8px;
+  color: #a43b3b;
+  background: #fff2f2;
+  font-size: 13px;
+}
+
+.consult-success {
+  display: grid;
+  justify-items: center;
+  padding: 46px 24px;
+  text-align: center;
+}
+
+.consult-success > span {
+  width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  background: linear-gradient(145deg, #32aa76, #147451);
+}
+
+.consult-success h3 { margin: 17px 0 7px; font-size: 22px; }
+.consult-success p { margin: 0 0 20px; color: #61758a; }
+
 @media (max-width: 1560px) {
   .header-inner { gap: 20px; }
   .nav { gap: 16px; }
@@ -429,4 +558,18 @@ footer { max-width: 1880px; margin: 14px auto 0; padding: 0 18px 20px; }
   .quick-grid { gap: 2px; }
   .contact-body { grid-template-columns: 1fr; }
   .qr { display: none; }
+}
+
+@media (max-width: 620px) {
+  .public-modal { padding: 0; }
+  .consult-form {
+    width: 100%;
+    min-height: 100vh;
+    max-height: 100vh;
+    border-radius: 0;
+  }
+  .consult-fields { grid-template-columns: 1fr; padding: 18px; }
+  .consult-fields label.wide { grid-column: auto; }
+  .consult-form > header { padding: 18px; }
+  .consult-form > footer { padding: 15px 18px 18px; }
 }
