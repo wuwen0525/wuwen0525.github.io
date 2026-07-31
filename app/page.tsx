@@ -328,7 +328,7 @@ function NewsPanel({ data = news }: { data?: string[][] }) {
       <div className="side-heading"><span className="side-title">最新动态</span><a href="search/?type=news&q=鸟击">更多 <ChevronRight size={13} /></a></div>
       <div className="news-list">
         {data.map(([tag, title, date, href], index) => (
-          <a href={href || "#"} key={title}>
+          <a href={href || "search/?type=news&q=鸟击"} key={title}>
             <span className={`news-tag tag-${index}`}>{tag}</span>
             <strong>{title}</strong>
             <time>{date}</time>
@@ -345,7 +345,7 @@ function Regulations({ data = regulations }: { data?: string[][] }) {
       <SectionHeading title="最新法规" href="search/?type=regulation&q=机场" />
       <div className="regulation-list">
         {data.map(([title, status, date, href], index) => (
-          <a href={href || "#"} key={title}>
+          <a href={href || "search/?type=regulation&q=机场"} key={title}>
             <span className="number">{index + 1}</span>
             <strong>{title}</strong>
             <em>{status}</em>
@@ -372,7 +372,7 @@ function Reports({ data = reports }: { data?: string[][] }) {
       <SectionHeading title="热门研究报告" href="search/?type=report&q=报告" />
       <div className="report-grid">
         {data.map(([title, category, price, href], index) => (
-          <a className="report" href={href || "#"} key={title}>
+          <a className="report" href={href || "search/?type=report&q=报告"} key={title}>
             <div className={`report-cover cover-${index}`}>
               <small>AVIATION RISK</small>
               <Bird size={24} />
@@ -394,7 +394,7 @@ function Services() {
       <SectionHeading title="标准化基础服务" href="#consultation" />
       <div className="service-list">
         {services.map(([title, desc, price, Icon], index) => (
-          <a href="#" key={title}>
+          <a href="#consultation" key={title}>
             <span className={`service-icon service-${index}`}><Icon size={19} /></span>
             <span><strong>{title}</strong><small>{desc}</small></span>
             <em>{price}</em>
