@@ -68,6 +68,8 @@ export default function AdminPage() {
   const [checking, setChecking] = useState(true);
   const [authenticated, setAuthenticated] = useState(false);
   const [authorized, setAuthorized] = useState(false);
+  const [recoveryMode, setRecoveryMode] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
   const [loginError, setLoginError] = useState("");
 
   const checkUser = useCallback(async () => {
@@ -84,7 +86,10 @@ export default function AdminPage() {
   useEffect(() => {
     void checkUser();
     if (!supabase) return;
-    const { data } = supabase.auth.onAuthStateChange(() => void checkUser());
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") setRecoveryMode(true);
+      void checkUser();
+    });
     return () => data.subscription.unsubscribe();
   }, [checkUser]);
 
@@ -102,6 +107,22 @@ export default function AdminPage() {
     await checkUser();
   };
 
+  const requestPasswordReset = async () => {
+    if (!supabase || !email.trim()) {
+      setLoginError("请先填写管理员邮箱。");
+      return;
+    }
+    setLoginError("");
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: `${window.location.origin}${window.location.pathname}`,
+    });
+    if (error) {
+      setLoginError("发送失败，请检查邮箱后重试。");
+      return;
+    }
+    setResetSent(true);
+  };
+
   if (!isBackendConfigured) return <SetupRequired />;
 
   if (checking) {
@@ -111,6 +132,10 @@ export default function AdminPage() {
         <p>正在验证管理员身份…</p>
       </main>
     );
+  }
+
+  if (recoveryMode && authenticated) {
+    return <ResetPassword onDone={() => setRecoveryMode(false)} />;
   }
 
   if (!authenticated) {
@@ -126,7 +151,11 @@ export default function AdminPage() {
             <label>管理员邮箱<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
             <label>密码<input type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
             {loginError && <div className="admin-alert error">{loginError}</div>}
+            {resetSent && <div className="admin-alert">设置密码邮件已发送，请前往邮箱查收。</div>}
             <button className="admin-primary" type="submit">登录管理后台</button>
+            <button className="password-link" type="button" onClick={() => void requestPasswordReset()}>
+              忘记密码 / 首次设置密码
+            </button>
           </form>
         </section>
       </main>
@@ -145,6 +174,51 @@ export default function AdminPage() {
   }
 
   return <Dashboard />;
+}
+
+function ResetPassword({ onDone }: { onDone: () => void }) {
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setError("");
+    if (password.length < 8) {
+      setError("新密码至少需要 8 个字符。");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError("两次输入的密码不一致。");
+      return;
+    }
+    setSaving(true);
+    const { error: updateError } = await supabase!.auth.updateUser({ password });
+    if (updateError) {
+      setError("密码设置失败，请重新打开邮件中的链接。");
+      setSaving(false);
+      return;
+    }
+    onDone();
+  };
+
+  return (
+    <main className="admin-login">
+      <section className="login-card">
+        <span className="login-mark"><ShieldCheck /></span>
+        <p className="login-kicker">SECURE PASSWORD</p>
+        <h1>设置管理员密码</h1>
+        <p>请设置至少 8 位的新密码。密码只会提交给 Supabase，不会发送给 Codex。</p>
+        <form onSubmit={submit}>
+          <label>新密码<input type="password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+          <label>再次输入<input type="password" required minLength={8} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} /></label>
+          {error && <div className="admin-alert error">{error}</div>}
+          <button className="admin-primary" disabled={saving}>{saving ? "正在保存…" : "保存密码并进入后台"}</button>
+        </form>
+      </section>
+    </main>
+  );
 }
 
 function SetupRequired() {

@@ -63,6 +63,16 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .login-card h1 { font-size: 28px; margin: 0 0 8px; }
 .login-card > p { color: var(--admin-muted); line-height: 1.7; margin: 0 0 24px; }
 .login-card form { display: grid; gap: 16px; }
+.password-link {
+  justify-self: center;
+  border: 0;
+  padding: 2px 8px;
+  color: #2366a4;
+  background: transparent;
+  cursor: pointer;
+  font-size: 13px;
+}
+.password-link:hover { text-decoration: underline; }
 .login-card label, .editor-fields label { display: grid; gap: 7px; font-size: 13px; font-weight: 700; color: #40556b; }
 .login-card input, .editor-fields input, .editor-fields textarea, .editor-fields select {
   width: 100%;
