@@ -1,5 +1,12 @@
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
-import type { Consultation, ContentDraft, ContentItem, ContentType } from "./types";
+import type {
+  AdminProfile,
+  AuditLog,
+  Consultation,
+  ContentDraft,
+  ContentItem,
+  ContentType,
+} from "./types";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? "";
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ?? "";
@@ -28,6 +35,36 @@ export async function getPublishedContent(type: ContentType, limit = 20) {
     .order("published_at", { ascending: false })
     .limit(limit);
 
+  if (error) throw error;
+  return (data ?? []) as ContentItem[];
+}
+
+export async function getContentById(id: string) {
+  if (!supabase) return null;
+  const { data, error } = await supabase
+    .from("content_items")
+    .select("*")
+    .eq("id", id)
+    .eq("is_published", true)
+    .maybeSingle();
+  if (error) throw error;
+  return data as ContentItem | null;
+}
+
+export async function searchPublishedContent(keyword: string, type?: ContentType) {
+  if (!supabase) return [] as ContentItem[];
+  const escaped = keyword.replace(/[,%()]/g, " ").trim();
+  let query = supabase
+    .from("content_items")
+    .select("*")
+    .eq("is_published", true)
+    .or(
+      `title.ilike.%${escaped}%,summary.ilike.%${escaped}%,category.ilike.%${escaped}%,content.ilike.%${escaped}%`,
+    )
+    .order("published_at", { ascending: false })
+    .limit(50);
+  if (type) query = query.eq("type", type);
+  const { data, error } = await query;
   if (error) throw error;
   return (data ?? []) as ContentItem[];
 }
@@ -101,4 +138,28 @@ export async function isCurrentUserAdmin() {
     .eq("user_id", authData.user.id)
     .maybeSingle();
   return !error && Boolean(data);
+}
+
+export async function getCurrentAdminProfile() {
+  if (!supabase) return null;
+  const { data: authData } = await supabase.auth.getUser();
+  if (!authData.user) return null;
+  const { data, error } = await supabase
+    .from("admin_users")
+    .select("*")
+    .eq("user_id", authData.user.id)
+    .maybeSingle();
+  if (error) throw error;
+  return data as AdminProfile | null;
+}
+
+export async function getAuditLogs() {
+  if (!supabase) return [] as AuditLog[];
+  const { data, error } = await supabase
+    .from("audit_logs")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(100);
+  if (error) throw error;
+  return (data ?? []) as AuditLog[];
 }

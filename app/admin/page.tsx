@@ -19,7 +19,9 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { seedContent } from "../../lib/seed-data";
 import {
   getAllContent,
+  getAuditLogs,
   getConsultations,
+  getCurrentAdminProfile,
   isBackendConfigured,
   isCurrentUserAdmin,
   removeContent,
@@ -28,7 +30,14 @@ import {
   supabase,
   uploadSiteFile,
 } from "../../lib/supabase";
-import type { Consultation, ContentDraft, ContentItem, ContentType } from "../../lib/types";
+import type {
+  AdminProfile,
+  AuditLog,
+  Consultation,
+  ContentDraft,
+  ContentItem,
+  ContentType,
+} from "../../lib/types";
 import "./admin.css";
 
 const typeLabels: Record<ContentType, string> = {
@@ -40,17 +49,28 @@ const typeLabels: Record<ContentType, string> = {
 
 const emptyDraft: ContentDraft = {
   type: "news",
+  slug: null,
   title: "",
   summary: "",
+  content: "",
   category: "",
   status: "",
   price: "",
   image_url: "",
   file_url: "",
+  source_url: "",
+  keywords: [],
   published_at: new Date().toISOString().slice(0, 10),
   sort_order: 100,
-  is_published: true,
+  is_published: false,
+  review_status: "draft",
 };
+
+const roleLabels = {
+  editor: "内容编辑",
+  reviewer: "审核管理员",
+  super_admin: "超级管理员",
+} as const;
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("zh-CN", {
@@ -241,9 +261,11 @@ function SetupRequired() {
 }
 
 function Dashboard() {
-  const [tab, setTab] = useState<"content" | "consultations">("content");
+  const [tab, setTab] = useState<"content" | "consultations" | "audit">("content");
   const [items, setItems] = useState<ContentItem[]>([]);
   const [consultations, setConsultations] = useState<Consultation[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [profile, setProfile] = useState<AdminProfile | null>(null);
   const [filter, setFilter] = useState<ContentType | "all">("all");
   const [editing, setEditing] = useState<ContentItem | "new" | null>(null);
   const [busy, setBusy] = useState(true);
@@ -253,12 +275,16 @@ function Dashboard() {
     setBusy(true);
     setMessage("");
     try {
-      const [contentData, consultationData] = await Promise.all([
+      const [contentData, consultationData, auditData, profileData] = await Promise.all([
         getAllContent(),
         getConsultations(),
+        getAuditLogs(),
+        getCurrentAdminProfile(),
       ]);
       setItems(contentData);
       setConsultations(consultationData);
+      setAuditLogs(auditData);
+      setProfile(profileData);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "读取数据失败");
     } finally {
@@ -321,6 +347,9 @@ function Dashboard() {
               <em>{consultations.filter((item) => item.status === "new").length}</em>
             )}
           </button>
+          <button className={tab === "audit" ? "active" : ""} onClick={() => setTab("audit")}>
+            <Database /> 操作日志
+          </button>
         </nav>
         <div className="sidebar-bottom">
           <a href="../"><ArrowLeft /> 返回网站首页</a>
@@ -332,7 +361,8 @@ function Dashboard() {
         <header className="admin-header">
           <div>
             <p>网站内容中心</p>
-            <h1>{tab === "content" ? "内容管理" : "用户咨询记录"}</h1>
+            <h1>{tab === "content" ? "内容管理" : tab === "consultations" ? "用户咨询记录" : "操作日志"}</h1>
+            {profile && <span className="admin-role">{profile.display_name || "管理员"} · {roleLabels[profile.role]}</span>}
           </div>
           {tab === "content" && (
             <button className="admin-primary compact" onClick={() => setEditing("new")}>
@@ -378,7 +408,13 @@ function Dashboard() {
                           <td><span className={item.is_published ? "publish on" : "publish"}>{item.is_published ? "已发布" : "草稿"}</span></td>
                           <td className="row-actions">
                             <button aria-label="编辑" onClick={() => setEditing(item)}><Pencil /></button>
-                            <button aria-label="删除" className="danger" onClick={() => void deleteItem(item)}><Trash2 /></button>
+                            <button
+                              aria-label="删除"
+                              className="danger"
+                              disabled={profile?.role !== "super_admin"}
+                              title={profile?.role === "super_admin" ? "删除" : "仅超级管理员可删除"}
+                              onClick={() => void deleteItem(item)}
+                            ><Trash2 /></button>
                           </td>
                         </tr>
                       ))}
@@ -388,7 +424,7 @@ function Dashboard() {
               )}
             </section>
           </>
-        ) : (
+        ) : tab === "consultations" ? (
           <section className="admin-table-card consultation-list">
             {busy ? <Loading /> : consultations.length === 0 ? <Empty text="还没有用户提交咨询。" /> : consultations.map((item) => (
               <article key={item.id}>
@@ -415,12 +451,25 @@ function Dashboard() {
               </article>
             ))}
           </section>
+        ) : (
+          <section className="admin-table-card audit-list">
+            {busy ? <Loading /> : auditLogs.length === 0 ? <Empty text="暂无操作日志。" /> : auditLogs.map((log) => {
+              const title = String(log.new_data?.title || log.old_data?.title || log.new_data?.subject || log.old_data?.subject || log.record_id || "记录");
+              return (
+                <article key={log.id}>
+                  <span className={`audit-action ${log.action}`}>{log.action === "insert" ? "新增" : log.action === "update" ? "修改" : "删除"}</span>
+                  <div><strong>{title}</strong><small>{log.table_name} · {formatDate(log.created_at)}</small></div>
+                </article>
+              );
+            })}
+          </section>
         )}
       </section>
 
       {editing && (
         <ContentEditor
           item={editing === "new" ? null : editing}
+          canPublish={profile?.role === "reviewer" || profile?.role === "super_admin"}
           onClose={() => setEditing(null)}
           onSaved={async () => {
             setEditing(null);
@@ -433,24 +482,34 @@ function Dashboard() {
   );
 }
 
-function ContentEditor({ item, onClose, onSaved }: {
+function ContentEditor({ item, canPublish, onClose, onSaved }: {
   item: ContentItem | null;
+  canPublish: boolean;
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
   const [draft, setDraft] = useState<ContentDraft>(item ? {
     type: item.type,
+    slug: item.slug,
     title: item.title,
     summary: item.summary ?? "",
+    content: item.content ?? "",
     category: item.category ?? "",
     status: item.status ?? "",
     price: item.price ?? "",
     image_url: item.image_url ?? "",
     file_url: item.file_url ?? "",
+    source_url: item.source_url ?? "",
+    keywords: item.keywords ?? [],
     published_at: item.published_at,
     sort_order: item.sort_order,
     is_published: item.is_published,
-  } : emptyDraft);
+    review_status: item.review_status,
+  } : {
+    ...emptyDraft,
+    is_published: canPublish,
+    review_status: canPublish ? "published" : "draft",
+  });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -497,6 +556,9 @@ function ContentEditor({ item, onClose, onSaved }: {
           <label>发布日期<input type="date" required value={draft.published_at} onChange={(e) => update("published_at", e.target.value)} /></label>
           <label>排序<input type="number" value={draft.sort_order} onChange={(e) => update("sort_order", Number(e.target.value))} /></label>
           <label className="wide">摘要<textarea rows={4} value={draft.summary ?? ""} onChange={(e) => update("summary", e.target.value)} /></label>
+          <label className="wide">详情正文<textarea rows={9} value={draft.content ?? ""} onChange={(e) => update("content", e.target.value)} placeholder="每段之间空一行，详情页会自动排版。" /></label>
+          <label className="wide">权威来源链接<input type="url" value={draft.source_url ?? ""} onChange={(e) => update("source_url", e.target.value)} placeholder="https://www.caac.gov.cn/..." /></label>
+          <label className="wide">搜索关键词<input value={draft.keywords.join("、")} onChange={(e) => update("keywords", e.target.value.split(/[、,，]/).map((value) => value.trim()).filter(Boolean))} placeholder="鸟击防范、机场安全、候鸟迁徙" /></label>
           <label className="wide upload-field">
             封面图片
             <span><FileUp /> 选择图片<input type="file" accept="image/*" onChange={(e) => e.target.files?.[0] && void upload(e.target.files[0], "image_url")} /></span>
@@ -507,7 +569,29 @@ function ContentEditor({ item, onClose, onSaved }: {
             <span><FileUp /> 上传 PDF / Word<input type="file" accept=".pdf,.doc,.docx" onChange={(e) => e.target.files?.[0] && void upload(e.target.files[0], "file_url")} /></span>
             {draft.file_url && <small>{draft.file_url}</small>}
           </label>
-          <label className="publish-check wide"><input type="checkbox" checked={draft.is_published} onChange={(e) => update("is_published", e.target.checked)} /> 保存后立即发布到网站</label>
+          <label className="publish-check wide">
+            <input
+              type="checkbox"
+              checked={draft.is_published}
+              disabled={!canPublish}
+              onChange={(e) => setDraft((current) => ({
+                ...current,
+                is_published: e.target.checked,
+                review_status: e.target.checked ? "published" : "draft",
+              }))}
+            />
+            {canPublish ? "保存后立即发布到网站" : "编辑账号只能保存草稿或提交审核"}
+          </label>
+          {!canPublish && (
+            <label className="publish-check wide">
+              <input
+                type="checkbox"
+                checked={draft.review_status === "pending"}
+                onChange={(e) => update("review_status", e.target.checked ? "pending" : "draft")}
+              />
+              提交给审核管理员
+            </label>
+          )}
         </div>
         {error && <div className="admin-alert error">{error}</div>}
         <footer><button type="button" className="admin-secondary" onClick={onClose}>取消</button><button className="admin-primary compact" disabled={saving}><Save />{saving ? "正在保存…" : "保存内容"}</button></footer>
