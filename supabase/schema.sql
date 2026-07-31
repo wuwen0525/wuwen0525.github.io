@@ -79,6 +79,19 @@ alter table public.admin_users enable row level security;
 alter table public.content_items enable row level security;
 alter table public.consultations enable row level security;
 
+revoke all on table public.admin_users from anon, authenticated;
+revoke all on table public.content_items from anon, authenticated;
+revoke all on table public.consultations from anon, authenticated;
+
+grant select on table public.admin_users to authenticated;
+grant select on table public.content_items to anon, authenticated;
+grant insert, update, delete on table public.content_items to authenticated;
+grant insert on table public.consultations to anon, authenticated;
+grant select, update on table public.consultations to authenticated;
+
+revoke all on function public.is_admin() from public;
+grant execute on function public.is_admin() to anon, authenticated;
+
 drop policy if exists "admins can read own role" on public.admin_users;
 create policy "admins can read own role"
 on public.admin_users for select
@@ -187,4 +200,3 @@ using (bucket_id = 'site-files' and public.is_admin());
 -- insert into public.admin_users (user_id, display_name)
 -- select id, '网站管理员' from auth.users where email = 'admin@example.com'
 -- on conflict (user_id) do nothing;
-
